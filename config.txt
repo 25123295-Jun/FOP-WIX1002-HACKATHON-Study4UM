@@ -1,0 +1,4 @@
+# Study4UM AI Configuration (Ilmu AI - Anthropic Compatible)
+API_URL=https://api.ilmu.ai/anthropic/v1/messages
+API_KEY=your_ilmu_api_key_here
+MODEL=ilmu-glm-5.3
