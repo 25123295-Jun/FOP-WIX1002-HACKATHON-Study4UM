@@ -420,7 +420,7 @@ public class MainApp {
         if (!configFile.exists()) {
             try (PrintWriter pw = new PrintWriter(configFile)) {
                 pw.println("API_URL=https://api.ilmu.ai/anthropic/v1/messages");
-                pw.println("API_KEY=your_ilmu_api_key_here");
+                pw.println("API_KEY=sk-6b533606ac597e6f6e4f1e01218c05e01be1047537c0ddaf");
                 pw.println("MODEL=ilmu-glm-5.3");
             } catch (Exception e) {
                 System.out.println("[Warning] Could not seed config.txt: " + e.getMessage());
