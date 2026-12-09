@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study4UM - Campus Map &amp; AI</title>
+<style>
+  :root {
+    --bg:#F2F1EC; --glass:rgba(255,255,255,0.80); --glass-solid:rgba(255,255,255,0.97);
+    --accent:#007AFF; --sage:#2E7D5B; --text:#1C1C1E; --muted:#636366;
+    --border:rgba(60,60,67,0.12); --ok:#34C759; --warn:#FF9500; --full:#FF3B30;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif; }
+  html, body { width:100%; height:100%; overflow:hidden; background:var(--bg) url('/assets/bg.jpg') center/cover no-repeat fixed; color:var(--text); }
+  .frosted { background:var(--glass); backdrop-filter:blur(24px) saturate(180%); -webkit-backdrop-filter:blur(24px) saturate(180%); border:1px solid rgba(255,255,255,0.68); box-shadow:0 12px 36px rgba(0,0,0,0.10); }
+  .hidden { display:none !important; }
+
+  /* PAGE 1: Clean Landing Page (2 Buttons + Inline AI Chat) */
+  #pageLanding { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; padding:24px; background:linear-gradient(135deg, rgba(242,241,236,0.52), rgba(231,241,236,0.58)), url('/assets/bg.jpg') center/cover no-repeat; }
+  .land-wrap { max-width:780px; width:100%; border-radius:30px; padding:28px 32px 32px; text-align:center; }
+  .land-cover { position:relative; width:100%; height:190px; border-radius:20px; overflow:hidden; margin-bottom:20px; box-shadow:0 10px 26px rgba(0,0,0,0.12); }
+  .land-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+  .land-cover-overlay { position:absolute; inset:0; background:linear-gradient(to top, rgba(16,28,22,0.78) 0%, rgba(16,28,22,0.18) 65%, transparent 100%); display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding:18px; color:#fff; }
+  .land-cover-overlay .land-badge { background:rgba(255,255,255,0.22); backdrop-filter:blur(8px); color:#fff; margin-bottom:6px; }
+  .land-cover-overlay .land-title { color:#fff; margin-bottom:0; text-shadow:0 2px 10px rgba(0,0,0,0.35); }
+  .land-badge { display:inline-block; background:rgba(0,122,255,0.10); color:#0066D6; font-size:0.78rem; font-weight:700; padding:5px 12px; border-radius:999px; margin-bottom:12px; }
+  .land-title { font-size:2.2rem; font-weight:800; letter-spacing:-0.5px; margin-bottom:8px; }
+  .land-sub { color:var(--muted); font-size:0.98rem; margin-bottom:28px; }
+  .land-btns { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .hero-btn { border:1px solid var(--border); border-radius:22px; padding:28px 20px; cursor:pointer; text-align:left; transition:transform 0.15s, box-shadow 0.15s; background:rgba(255,255,255,0.88); }
+  .hero-btn:hover { transform:translateY(-3px); box-shadow:0 14px 32px rgba(0,0,0,0.10); }
+  .hero-btn.primary { background:linear-gradient(135deg,#007AFF,#2D9CDB); color:#fff; border:none; }
+  .hero-ico { font-size:2rem; margin-bottom:10px; display:block; }
+  .hero-h { font-size:1.2rem; font-weight:700; margin-bottom:4px; }
+  .hero-p { font-size:0.85rem; opacity:0.82; }
+  .land-chat-box { margin-top:20px; border-radius:20px; background:rgba(255,255,255,0.92); border:1px solid var(--border); overflow:hidden; text-align:left; display:none; flex-direction:column; height:360px; }
+  .land-chat-box.open { display:flex; }
+
+  /* PAGE 2: Map Workspace */
+  canvas#umMap { position:fixed; inset:0; width:100vw; height:100vh; display:block; cursor:grab; }
+  canvas#umMap:active { cursor:grabbing; }
+  .top-pill { position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:20; border-radius:20px; padding:7px 14px; display:flex; align-items:center; gap:10px; white-space:nowrap; }
+  .tab-bar { display:flex; background:rgba(0,0,0,0.06); padding:3px; border-radius:12px; gap:2px; }
+  .tab-btn { border:none; background:transparent; padding:5px 11px; border-radius:9px; font-size:0.78rem; font-weight:600; color:var(--muted); cursor:pointer; }
+  .tab-btn.active { background:#fff; color:var(--text); box-shadow:0 2px 6px rgba(0,0,0,0.08); }
+  .loc-chip { background:rgba(0,122,255,0.12); color:#0066D6; padding:4px 10px; border-radius:999px; font-size:0.77rem; font-weight:600; }
+  .map-ctrl { position:fixed; top:74px; right:18px; z-index:20; border-radius:16px; display:flex; flex-direction:column; overflow:hidden; }
+  .ctrl-btn { background:transparent; border:none; border-bottom:1px solid var(--border); color:var(--text); width:42px; height:40px; font-size:0.95rem; font-weight:600; cursor:pointer; }
+  .ctrl-btn:last-child { border-bottom:none; }
+  .ctrl-btn:hover { background:rgba(0,0,0,0.05); }
+
+  .float-list { position:fixed; left:18px; top:72px; bottom:22px; width:365px; max-width:calc(100vw - 36px); z-index:15; border-radius:24px; display:flex; flex-direction:column; overflow:hidden; }
+  .panel-head { padding:14px 16px 10px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  .panel-head h2 { font-size:0.96rem; font-weight:700; }
+  .preset-row { display:flex; gap:5px; flex-wrap:wrap; padding:8px 14px; border-bottom:1px solid var(--border); }
+  .pill-btn { background:rgba(255,255,255,0.7); color:var(--text); border:1px solid var(--border); padding:4px 10px; border-radius:999px; font-size:0.74rem; font-weight:600; cursor:pointer; }
+  .pill-btn.active, .pill-btn:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .gacha-strip { display:flex; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border); }
+  .btn-gacha { flex:1; background:linear-gradient(135deg,#007AFF,#2D9CDB); color:#fff; border:none; padding:9px 12px; border-radius:12px; font-size:0.84rem; font-weight:600; cursor:pointer; }
+  .btn-hist { background:rgba(255,255,255,0.85); color:var(--text); border:1px solid var(--border); padding:9px 12px; border-radius:12px; font-size:0.83rem; font-weight:600; cursor:pointer; }
+  .filter-bar { padding:8px 14px; display:flex; flex-direction:column; gap:7px; border-bottom:1px solid var(--border); }
+  .filter-row { display:flex; gap:6px; }
+  input[type=text], input[type=number], input[type=password], select, textarea { background:rgba(255,255,255,0.88); color:var(--text); padding:8px 10px; border:1px solid var(--border); border-radius:10px; font-size:0.84rem; outline:none; }
+  .filter-row input { flex:1; }
+  .chk-row { display:flex; gap:10px; flex-wrap:wrap; font-size:0.76rem; color:var(--muted); }
+  .chk { display:flex; align-items:center; gap:4px; cursor:pointer; }
+  .list-scroll { flex:1; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .space-item { background:rgba(255,255,255,0.72); border:1px solid var(--border); border-radius:16px; padding:11px; cursor:pointer; transition:all 0.15s; }
+  .space-item:hover { background:rgba(255,255,255,0.95); }
+  .space-item.highlight { border-color:var(--accent); box-shadow:0 0 0 2px rgba(0,122,255,0.22); background:#fff; }
+  .item-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+  .item-title { font-size:0.88rem; font-weight:700; }
+  .dist-tag { background:rgba(0,122,255,0.10); color:#0066D6; font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+  .item-meta { font-size:0.77rem; color:var(--muted); margin-top:3px; }
+  .seat-bar { display:flex; align-items:center; gap:8px; margin-top:6px; font-size:0.78rem; }
+  .bar-bg { flex:1; height:5px; background:rgba(0,0,0,0.08); border-radius:999px; overflow:hidden; }
+  .bar-fill { height:100%; background:var(--ok); }
+  .bar-fill.warn { background:var(--warn); }
+  .bar-fill.full { background:var(--full); }
+  .btn-lg { flex:1; border:none; padding:9px 12px; border-radius:10px; cursor:pointer; font-weight:600; font-size:0.82rem; }
+  .btn-in { background:var(--accent); color:#fff; }
+  .btn-out { background:rgba(0,0,0,0.07); color:var(--text); }
+  .btn-rev { background:rgba(255,149,0,0.14); color:#B25000; }
+
+  /* Floating Selected Spot Popover Card on Map */
+  .spot-popover { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); width:360px; max-width:calc(100vw - 40px); z-index:18; border-radius:22px; padding:16px; display:none; }
+  .spot-popover.open { display:block; }
+  .pop-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .pop-title { font-size:1rem; font-weight:700; }
+  .pop-meta { font-size:0.8rem; color:var(--muted); margin:4px 0 10px; }
+  .pop-stats { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; background:rgba(0,0,0,0.04); padding:8px; border-radius:12px; text-align:center; margin-bottom:10px; }
+  .pop-actions { display:flex; gap:8px; }
+
+  /* PAGE 3: Locked Checked-In Focus Page (keeps AI Chatbox accessible!) */
+  #pageCheckedIn { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; padding:24px; background:linear-gradient(135deg, rgba(227,244,234,0.60), rgba(242,241,236,0.68)), url('/assets/bg.jpg') center/cover no-repeat; }
+  .focus-cover { width:100%; height:110px; object-fit:cover; border-radius:16px; margin-bottom:16px; box-shadow:0 6px 16px rgba(0,0,0,0.10); }
+  #pageCheckedIn.open { display:flex; }
+  .focus-card { max-width:500px; width:100%; border-radius:28px; padding:32px; text-align:center; }
+  .focus-pill { display:inline-block; background:rgba(52,199,89,0.16); color:#1E7E34; font-weight:700; font-size:0.8rem; padding:5px 14px; border-radius:999px; margin-bottom:14px; }
+  .focus-timer { font-size:2.4rem; font-weight:800; font-variant-numeric:tabular-nums; color:var(--accent); margin:14px 0; }
+  .focus-info { background:rgba(0,0,0,0.04); border-radius:16px; padding:14px; margin:16px 0; text-align:left; font-size:0.86rem; line-height:1.55; }
+
+  /* Floating Right AI Chatbox (Always accessible on Map & Checked-In pages) */
+  .float-chat { position:fixed; right:18px; bottom:22px; width:335px; max-width:calc(100vw - 36px); height:430px; z-index:45; border-radius:24px; display:flex; flex-direction:column; overflow:hidden; }
+  .float-chat.minimized { height:48px; }
+  .chat-head { padding:13px 16px; font-weight:700; font-size:0.9rem; display:flex; justify-content:space-between; align-items:center; cursor:pointer; border-bottom:1px solid var(--border); }
+  .chat-msgs { flex:1; padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:90%; padding:9px 12px; border-radius:14px; font-size:0.83rem; line-height:1.4; white-space:pre-wrap; }
+  .msg.ai { align-self:flex-start; background:rgba(255,255,255,0.92); border:1px solid var(--border); }
+  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .chips { display:flex; gap:5px; flex-wrap:wrap; padding:6px 10px; border-top:1px solid var(--border); }
+  .chip { background:rgba(0,122,255,0.10); color:#0066D6; border:none; padding:4px 9px; border-radius:999px; font-size:0.73rem; font-weight:600; cursor:pointer; }
+  .chat-foot { padding:8px 10px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px; }
+  .send-row { display:flex; gap:6px; }
+  .send-row input { flex:1; }
+  .btn-send { background:var(--accent); color:#fff; border:none; padding:8px 14px; border-radius:10px; font-weight:600; cursor:pointer; }
+
+  .admin-link { position:fixed; bottom:4px; left:50%; transform:translateX(-50%); z-index:12; background:transparent; border:none; color:#8E8E93; font-size:0.7rem; cursor:pointer; opacity:0.65; }
+  .admin-link:hover { opacity:1; color:var(--text); }
+  .toast { position:fixed; top:68px; left:50%; transform:translateX(-50%); background:#1C1C1E; color:#fff; padding:10px 20px; border-radius:12px; z-index:999; display:none; font-weight:600; font-size:0.86rem; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,0.35); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; padding:16px; z-index:998; }
+  .modal { background:var(--glass-solid); border-radius:20px; max-width:480px; width:100%; padding:20px; max-height:84vh; overflow-y:auto; box-shadow:0 20px 50px rgba(0,0,0,0.22); }
+  .btn-sm { border:none; padding:7px 12px; border-radius:10px; cursor:pointer; font-weight:600; font-size:0.82rem; }
+  .gacha-card { background:#F2F8FF; border:2px solid var(--accent); border-radius:14px; padding:16px; text-align:center; margin:12px 0; }
+  pre { background:#1C1C1E; color:#F2F1EC; padding:10px; border-radius:10px; white-space:pre-wrap; font-size:0.79rem; margin-top:8px; }
+
+  @media (max-width: 768px) {
+    .land-wrap { padding: 18px; border-radius: 22px; }
+    .land-cover { height: 140px; }
+    .land-btns { grid-template-columns: 1fr; gap: 10px; }
+    .top-pill { top: 8px; padding: 5px 10px; gap: 6px; font-size: 0.74rem; max-width: 96vw; overflow-x: auto; }
+    .float-list { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; height: 42vh; }
+    .float-chat { right: 10px; bottom: 10px; width: calc(100vw - 20px); height: 55vh; }
+    .float-chat.minimized { width: 210px; height: 46px; }
+    .spot-popover { bottom: 45vh; width: calc(100vw - 24px); }
+    .map-ctrl { top: 60px; right: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- PAGE 1: Landing Page (2 Buttons + Inline AI Chat) -->
+<section id="pageLanding">
+  <div class="land-wrap frosted">
+    <div class="land-cover">
+      <img src="/assets/cover.jpg" alt="Study4UM Cover">
+      <div class="land-cover-overlay">
+        <span class="land-badge">Universiti Malaya · Smart Study Finder</span>
+        <h1 class="land-title">Study4UM</h1>
+      </div>
+    </div>
+    <p class="land-sub">Choose how you want to find your next study spot on campus.</p>
+    <div class="land-btns">
+      <button class="hero-btn primary" onclick="openLandingAI()">
+        <span class="hero-ico">&#10024;</span>
+        <div class="hero-h">AI Study Assistant</div>
+        <div class="hero-p">Chat right here to get smart spot recommendations.</div>
+      </button>
+      <button class="hero-btn" onclick="enterMapPage()">
+        <span class="hero-ico">&#128506;</span>
+        <div class="hero-h">Explore Campus Map</div>
+        <div class="hero-p">Interactive 2.5D &amp; Top-Down UM map with live seats.</div>
+      </button>
+    </div>
+    <div class="land-chat-box" id="landChatBox">
+      <div class="chat-msgs" id="landChatMsgs">
+        <div class="msg ai">Hi! Tell me what kind of study environment you need (e.g. quiet with sockets, group room, or 24-hour spot).</div>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="landQuickAsk('Quiet solo revision with sockets')">Quiet + Sockets</button>
+        <button class="chip" onclick="landQuickAsk('Group discussion with whiteboard')">Group Room</button>
+        <button class="chip" onclick="landQuickAsk('24-hour late night spot')">24h Spot</button>
+        <button class="chip" onclick="enterMapPage()">Open Map &rarr;</button>
+      </div>
+      <div class="chat-foot">
+        <div class="send-row">
+          <input type="text" id="landAiGoal" placeholder="Ask AI for a UM study spot..." onkeydown="if(event.key==='Enter') sendLandChat();">
+          <button class="btn-send" onclick="sendLandChat()">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PAGE 2: Interactive Campus Map Page -->
+<div id="pageMap" class="hidden">
+  <canvas id="umMap"></canvas>
+
+  <div class="top-pill frosted">
+    <button class="tab-btn" onclick="backToLanding()">&larr; Home</button>
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tabIso" onclick="setViewMode('iso', this)">2.5D Map</button>
+      <button class="tab-btn" id="tabTop" onclick="setViewMode('top', this)">Top-Down</button>
+      <button class="tab-btn" onclick="rotateView()">&#8635; Rotate</button>
+    </div>
+    <span style="font-size:0.82rem;color:var(--muted);">Free: <b id="kpiFree" style="color:var(--text);">-</b></span>
+    <span class="loc-chip" id="myLocLabel">&#128205; Central Library</span>
+  </div>
+
+  <div class="map-ctrl frosted">
+    <button class="ctrl-btn" onclick="zoomMap(1.15)">+</button>
+    <button class="ctrl-btn" onclick="zoomMap(0.87)">&minus;</button>
+    <button class="ctrl-btn" onclick="resetView()" title="Center">&#10148;</button>
+  </div>
+
+  <aside class="float-list frosted" id="floatList">
+    <div class="panel-head">
+      <h2>Nearest Study Spots</h2>
+      <span style="font-size:0.75rem;color:var(--muted);" id="kpiSpaces">-</span>
+    </div>
+    <div class="preset-row">
+      <button class="pill-btn active" onclick="setMyLoc(49, 46, 'Central Library', this)">Central Lib</button>
+      <button class="pill-btn" onclick="setMyLoc(24, 18, 'FSKTM', this)">FSKTM</button>
+      <button class="pill-btn" onclick="setMyLoc(13, 34, 'KK12', this)">KK12</button>
+      <button class="pill-btn" onclick="setMyLoc(48, 77, 'Engineering', this)">Engineering</button>
+      <button class="pill-btn" onclick="setMyLoc(69, 86, 'Medicine', this)">Medicine</button>
+    </div>
+    <div class="gacha-strip">
+      <button class="btn-gacha" onclick="openGacha()">&#127922; Lucky Draw</button>
+      <button class="btn-hist" onclick="openHistory()">&#128344; History</button>
+    </div>
+    <div class="filter-bar">
+      <div class="filter-row">
+        <input type="text" id="searchBox" placeholder="Search UM spots..." oninput="renderSpaces()">
+        <select id="typeFilter" onchange="renderSpaces()">
+          <option value="ALL">All</option>
+          <option value="LIBRARY">Library</option>
+          <option value="DISCUSSION">Discussion</option>
+          <option value="CAFE">Cafe</option>
+        </select>
+      </div>
+      <div class="chk-row">
+        <label class="chk"><input type="checkbox" id="fWifi" onchange="renderSpaces()"> WiFi</label>
+        <label class="chk"><input type="checkbox" id="fSockets" onchange="renderSpaces()"> Sockets</label>
+        <label class="chk"><input type="checkbox" id="fAircon" onchange="renderSpaces()"> AC</label>
+        <label class="chk"><input type="checkbox" id="fAvail" onchange="renderSpaces()"> Free</label>
+      </div>
+    </div>
+    <div class="list-scroll" id="spacesList"></div>
+  </aside>
+
+  <!-- Floating Window Introducing Selected Spot (with Reviews + Check In) -->
+  <div class="spot-popover frosted" id="spotPopover">
+    <div class="pop-head">
+      <div>
+        <div class="pop-title" id="popTitle">Select a Spot</div>
+        <div class="pop-meta" id="popMeta">Universiti Malaya</div>
+      </div>
+      <button class="btn-sm btn-out" onclick="closePopover()">&times;</button>
+    </div>
+    <div class="pop-stats">
+      <div><b id="popDist">--</b><div style="font-size:0.72rem;color:var(--muted);">Distance</div></div>
+      <div><b id="popSeats">--</b><div style="font-size:0.72rem;color:var(--muted);">Free Seats</div></div>
+      <div><b id="popRating">--</b><div style="font-size:0.72rem;color:var(--muted);">Rating</div></div>
+    </div>
+    <div class="pop-actions">
+      <button class="btn-lg btn-rev" onclick="openSelectedReviews()">Reviews</button>
+      <button class="btn-lg btn-in" onclick="checkInSelected()">Check In Here</button>
+    </div>
+  </div>
+
+  <button class="admin-link" onclick="openAdmin()">&#9881; Admin</button>
+</div>
+
+<!-- PAGE 3: Locked Checked-In Focus Page -->
+<section id="pageCheckedIn">
+  <div class="focus-card frosted">
+    <img src="/assets/cover.jpg" class="focus-cover" alt="Study4UM">
+    <span class="focus-pill">&#9989; Currently Checked In</span>
+    <h2 id="ciName" style="font-size:1.5rem;margin-bottom:4px;">Study Spot</h2>
+    <div id="ciLoc" style="color:var(--muted);font-size:0.9rem;">Location</div>
+    <div class="focus-timer" id="ciTimer">00:00:00</div>
+    <div class="focus-info" id="ciDetails">Focus session active. Check out when you leave to unlock the campus map.</div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn-lg btn-rev" onclick="openCheckedInReviews()">Reviews</button>
+      <button class="btn-lg btn-in" style="background:var(--full);" onclick="checkOutLocked()">Check Out &amp; Return to Map</button>
+    </div>
+  </div>
+</section>
+
+<!-- Persistent Floating AI Chatbox (Visible on Map Page & Checked-In Page) -->
+<aside class="float-chat frosted hidden" id="floatChat">
+  <div class="chat-head" onclick="toggleChat()">
+    <span>&#10024; AI Study Assistant</span>
+    <span id="chatToggleTxt" style="font-size:0.78rem;color:var(--accent);">Minimize</span>
+  </div>
+  <div class="chat-msgs" id="chatMsgs">
+    <div class="msg ai">Hi! Ask me for study spot tips anytime, even while checked in.</div>
+  </div>
+  <div class="chips">
+    <button class="chip" onclick="quickAsk('Quiet solo revision with sockets')">Quiet + Sockets</button>
+    <button class="chip" onclick="quickAsk('Group discussion with whiteboard')">Group Room</button>
+    <button class="chip" onclick="quickAsk('24-hour late night spot')">24h Spot</button>
+    <button class="chip" onclick="quickAsk('Cafe with coffee and aircon')">Study Cafe</button>
+  </div>
+  <div class="chat-foot">
+    <div class="chk-row">
+      <label class="chk"><input type="checkbox" id="aiWifi" checked> WiFi</label>
+      <label class="chk"><input type="checkbox" id="aiSockets" checked> Sockets</label>
+      <label class="chk"><input type="checkbox" id="aiAircon"> AC</label>
+    </div>
+    <div class="send-row">
+      <input type="text" id="aiGoal" placeholder="Ask AI for a spot..." onkeydown="if(event.key==='Enter') sendChat();">
+      <button class="btn-send" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+</aside>
+
+<div class="modal-bg" id="gachaModal"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center;"><h3>&#127922; Study Spot Lucky Draw</h3><button class="btn-sm btn-out" onclick="closeModal('gachaModal')">Close</button></div>
+  <div class="gacha-card" id="gachaResult">Drawing...</div>
+  <div style="display:flex;gap:10px;"><button class="btn-lg btn-out" onclick="spinGacha()">Draw Again</button><button class="btn-lg btn-in" onclick="gachaCheckIn()">Go Here &amp; Check In</button></div>
+</div></div>
+
+<div class="modal-bg" id="histModal"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3>&#128344; Check-In History</h3><button class="btn-sm btn-out" onclick="closeModal('histModal')">Close</button></div>
+  <div id="histList"></div>
+</div></div>
+
+<div class="modal-bg" id="revModal"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 id="revTitle">Reviews</h3><button class="btn-sm btn-out" onclick="closeModal('revModal')">Close</button></div>
+  <div id="revList" style="margin-bottom:12px;"></div>
+  <div style="display:flex;flex-direction:column;gap:8px;">
+    <input type="text" id="revMatric" placeholder="Matric No (e.g. 23004512)">
+    <select id="revRating"><option value="5">5 Stars</option><option value="4">4 Stars</option><option value="3">3 Stars</option><option value="2">2 Stars</option><option value="1">1 Star</option></select>
+    <textarea id="revComment" rows="2" placeholder="Share your experience..."></textarea>
+    <button class="btn-lg btn-in" onclick="submitReview()">Post Review</button>
+  </div>
+</div></div>
+
+<div class="modal-bg" id="admModal"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3>Admin Management</h3><button class="btn-sm btn-out" onclick="closeModal('admModal')">Close</button></div>
+  <div style="display:flex;flex-direction:column;gap:8px;">
+    <input type="password" id="admPass" placeholder="Admin Password">
+    <select id="admType"><option value="LIBRARY">Library Zone</option><option value="DISCUSSION">Discussion Room</option><option value="CAFE">Cafe Study Spot</option></select>
+    <input type="text" id="admId" placeholder="Space ID (e.g. SP21)">
+    <input type="text" id="admName" placeholder="Space Name">
+    <input type="text" id="admLoc" placeholder="Location">
+    <input type="number" id="admCap" placeholder="Capacity" min="1" max="1000">
+    <input type="text" id="admExtra" placeholder="24h/Projector (true/false) or Cafe Hours">
+    <div class="chk-row"><label class="chk"><input type="checkbox" id="admWifi" checked> WiFi</label><label class="chk"><input type="checkbox" id="admSockets" checked> Sockets</label><label class="chk"><input type="checkbox" id="admAircon" checked> AC</label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-sm btn-in" onclick="adminAddSpace()">Add Space</button><button class="btn-sm btn-out" onclick="adminResetAll()">Reset All</button><button class="btn-sm btn-rev" onclick="loadReport()">Report</button></div>
+    <pre id="admReport" style="display:none;"></pre>
+  </div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const SEED_SPACES = [
+    {id:'SP01',name:'UM Central Library Main Hall',category:'LIBRARY',location:'Central Library',maxCapacity:500,occupiedSeats:340,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP02',name:'Central Library 24-Hour Study Area',category:'LIBRARY',location:'Central Library',maxCapacity:70,occupiedSeats:62,wifi:true,sockets:true,aircon:true,quiet:true},
+    {id:'SP03',name:"Za'ba Memorial Library Reading Room",category:'LIBRARY',location:'Central Library',maxCapacity:120,occupiedSeats:45,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP04',name:'Built Environment Library',category:'LIBRARY',location:'Mercu Alam Bina',maxCapacity:133,occupiedSeats:50,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP05',name:'FSKTM Block B Student Centre',category:'DISCUSSION',location:'FSKTM',maxCapacity:45,occupiedSeats:28,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP06',name:'FSKTM Block A The Cube',category:'DISCUSSION',location:'FSKTM',maxCapacity:30,occupiedSeats:18,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP07',name:'The Cube @ KK12',category:'DISCUSSION',location:'KK12',maxCapacity:40,occupiedSeats:38,wifi:true,sockets:false,aircon:true,quiet:false},
+    {id:'SP08',name:'Perdanasiswa Complex Study Lounge',category:'DISCUSSION',location:'Perdanasiswa',maxCapacity:80,occupiedSeats:35,wifi:true,sockets:true,aircon:false,quiet:false},
+    {id:'SP09',name:'ZUS Signature @ UM Library',category:'CAFE',location:'Central Library',maxCapacity:35,occupiedSeats:20,wifi:true,sockets:true,aircon:true},
+    {id:'SP10',name:'He & She Coffee @ UM Central',category:'CAFE',location:'Lingkungan Budi',maxCapacity:30,occupiedSeats:15,wifi:true,sockets:true,aircon:true},
+    {id:'SP11',name:'T.J. Danaraj Medical Library',category:'LIBRARY',location:'Faculty of Medicine',maxCapacity:180,occupiedSeats:95,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP12',name:'Tan Sri Prof. Ahmad Ibrahim Law Library',category:'LIBRARY',location:'Faculty of Law',maxCapacity:160,occupiedSeats:70,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP13',name:'UM Central Library Information Common (Level 3)',category:'LIBRARY',location:'Central Library',maxCapacity:110,occupiedSeats:65,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP14',name:'Engineering Library',category:'LIBRARY',location:'Faculty of Engineering',maxCapacity:140,occupiedSeats:60,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP15',name:'Indian Studies Library Reading Room',category:'LIBRARY',location:'Faculty of Arts & Social Sciences',maxCapacity:60,occupiedSeats:22,wifi:true,sockets:true,aircon:true,quiet:false},
+    {id:'SP16',name:'Collaborative Learning Area (CoLA) @ Central Library',category:'DISCUSSION',location:'Central Library',maxCapacity:50,occupiedSeats:30,wifi:true,sockets:true,aircon:true},
+    {id:'SP17',name:'UM Central Library Level 2 Discussion Rooms',category:'DISCUSSION',location:'Central Library',maxCapacity:36,occupiedSeats:20,wifi:true,sockets:true,aircon:true},
+    {id:'SP18',name:'Law Library Discussion Room',category:'DISCUSSION',location:'Faculty of Law',maxCapacity:24,occupiedSeats:10,wifi:true,sockets:true,aircon:true},
+    {id:'SP19',name:'He & She Coffee @ KK12',category:'CAFE',location:'KK12',maxCapacity:40,occupiedSeats:26,wifi:true,sockets:true,aircon:true},
+    {id:'SP20',name:'Rumah Universiti Cafe',category:'CAFE',location:'Lingkungan Budi',maxCapacity:65,occupiedSeats:25,wifi:true,sockets:false,aircon:true}
+  ];
+  const SEED_REVIEWS = [
+    {spaceId:'SP01',matricNo:'Aina Sofea',rating:5,comment:'Very quiet and spacious, ideal for exam revision!'},
+    {spaceId:'SP02',matricNo:'Daniel Lim',rating:4,comment:'Lifesaver during finals week, though sockets fill up fast.'},
+    {spaceId:'SP06',matricNo:'Aina Sofea',rating:5,comment:'Great whiteboard and projector for our WIX1002 group discussion.'},
+    {spaceId:'SP09',matricNo:'Daniel Lim',rating:4,comment:'Good coffee and cold aircon right next to Central Library.'},
+    {spaceId:'SP11',matricNo:'Aina Sofea',rating:5,comment:'Super peaceful medical library with reliable WiFi and sockets.'},
+    {spaceId:'SP16',matricNo:'Daniel Lim',rating:5,comment:'CoLA is awesome for group coding with plenty of plug points.'},
+    {spaceId:'SP19',matricNo:'Aina Sofea',rating:4,comment:'Great late-evening study spot right beside KK12!'}
+  ];
+  function getSpaces(){ return JSON.parse(localStorage.getItem('s4um_spaces') || JSON.stringify(SEED_SPACES)); }
+  function saveSpaces(arr){ localStorage.setItem('s4um_spaces', JSON.stringify(arr)); }
+  function getReviews(){ return JSON.parse(localStorage.getItem('s4um_reviews') || JSON.stringify(SEED_REVIEWS)); }
+  function saveReviews(arr){ localStorage.setItem('s4um_reviews', JSON.stringify(arr)); }
+  function getHist(){ return JSON.parse(localStorage.getItem('s4um_hist') || '[]'); }
+  function saveHist(arr){ localStorage.setItem('s4um_hist', JSON.stringify(arr)); }
+  function jsonRes(obj, status=200){ return new Response(JSON.stringify(obj), {status, headers:{'Content-Type':'application/json'}}); }
+
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(url, opts={}){
+    const u = String(url);
+    if(!u.startsWith('/api/')) return origFetch(url, opts);
+
+    if(u === '/api/spaces'){
+      const revs = getReviews();
+      const out = getSpaces().map(s=>{
+        const sr = revs.filter(r=>r.spaceId===s.id);
+        const avg = sr.length ? +(sr.reduce((a,b)=>a+b.rating,0)/sr.length).toFixed(1) : 0;
+        const avail = Math.max(0, s.maxCapacity - s.occupiedSeats);
+        const pct = s.maxCapacity ? +((s.occupiedSeats/s.maxCapacity)*100).toFixed(1) : 0;
+        return {...s, availableSeats:avail, occupancyPct:pct, avgRating:avg};
+      });
+      return jsonRes(out);
+    }
+
+    if(u.startsWith('/api/checkin') || u.startsWith('/api/checkout')){
+      const isIn = u.startsWith('/api/checkin');
+      const id = new URLSearchParams(u.split('?')[1]||'').get('id')||'';
+      const arr = getSpaces();
+      const sp = arr.find(x=>x.id===id);
+      if(!sp) return jsonRes({ok:false,message:'Space not found.'}, 404);
+      if(isIn){
+        if(sp.occupiedSeats >= sp.maxCapacity) return jsonRes({ok:false,message:'Space is full!'}, 400);
+        sp.occupiedSeats++;
+      } else {
+        if(sp.occupiedSeats <= 0) return jsonRes({ok:false,message:'Already empty!'}, 400);
+        sp.occupiedSeats--;
+      }
+      saveSpaces(arr);
+      const h = getHist();
+      h.unshift({spaceId:sp.id,name:sp.name,location:sp.location,action:isIn?'CHECK-IN':'CHECK-OUT',time:new Date().toLocaleTimeString()});
+      saveHist(h.slice(0,50));
+      const avail = sp.maxCapacity - sp.occupiedSeats;
+      return jsonRes({ok:true,message:(isIn?'Checked in to ':'Checked out from ')+sp.name+' ('+avail+'/'+sp.maxCapacity+' free)'});
+    }
+
+    if(u === '/api/history'){ return jsonRes(getHist()); }
+
+    if(u.startsWith('/api/reviews')){
+      if((opts.method||'GET').toUpperCase() === 'POST'){
+        const p = new URLSearchParams(opts.body||'');
+        const spaceId = (p.get('spaceId')||'').trim().toUpperCase();
+        const matricNo = (p.get('matricNo')||'').trim();
+        const rating = parseInt(p.get('rating')||'0',10);
+        const comment = (p.get('comment')||'').trim();
+        if(!spaceId || !matricNo || !comment) return jsonRes({ok:false,message:'Valid Space, Matric No and Comment are required.'},400);
+        if(isNaN(rating)||rating<1||rating>5) return jsonRes({ok:false,message:'Rating must be 1-5.'},400);
+        const revs = getReviews();
+        revs.unshift({spaceId,matricNo,rating,comment});
+        saveReviews(revs);
+        return jsonRes({ok:true,message:'Review submitted!'});
+      }
+      const sid = new URLSearchParams(u.split('?')[1]||'').get('spaceId')||'';
+      return jsonRes(getReviews().filter(r=>!sid || r.spaceId===sid));
+    }
+
+    if(u === '/api/recommend'){
+      const p = new URLSearchParams(opts.body||'');
+      const goal = (p.get('goal')||'').toLowerCase();
+      const w = p.get('wifi')==='true', sk = p.get('sockets')==='true', ac = p.get('aircon')==='true';
+      let pool = getSpaces().filter(s=>(s.maxCapacity-s.occupiedSeats)>0);
+      if(w) pool = pool.filter(s=>s.wifi);
+      if(sk) pool = pool.filter(s=>s.sockets);
+      if(ac) pool = pool.filter(s=>s.aircon);
+      pool.sort((a,b)=>{
+        const score = s => {
+          let sc = (s.maxCapacity - s.occupiedSeats)*0.5 + (s.wifi?10:0) + (s.sockets?10:0) + (s.aircon?8:0);
+          if((goal.includes('quiet')||goal.includes('exam')||goal.includes('solo')) && s.category==='LIBRARY') sc+=35;
+          if((goal.includes('group')||goal.includes('discuss')) && s.category==='DISCUSSION') sc+=35;
+          if((goal.includes('cafe')||goal.includes('coffee')) && s.category==='CAFE') sc+=35;
+          if((goal.includes('24')||goal.includes('night')) && s.id==='SP02') sc+=60;
+          return sc;
+        };
+        return score(b)-score(a);
+      });
+      const top = pool.slice(0,2);
+      const msg = top.length
+        ? '[Study4UM Smart Guide]
+' + top.map((s,i)=>`${i+1}. [${s.id}] ${s.name} (${s.location}) - ${s.maxCapacity-s.occupiedSeats}/${s.maxCapacity} free seats`).join('
+')
+        : 'No matching spaces with free seats right now.';
+      return jsonRes({ok:true, recommendation:msg});
+    }
+
+    if(u.startsWith('/api/admin/')){
+      const p = new URLSearchParams(opts.body||'');
+      if(u === '/api/admin/report'){
+        const lines = getSpaces().map(s=>`[${s.id}] ${s.name} | Free: ${s.maxCapacity-s.occupiedSeats}/${s.maxCapacity}`);
+        return new Response('STUDY4UM WEB DEMO REPORT
+
+' + lines.join('
+'), {status:200});
+      }
+      if(p.get('adminPass') !== 'admin123') return jsonRes({ok:false,message:'Invalid Admin password.'},403);
+      if(u === '/api/admin/reset'){
+        const arr = getSpaces().map(s=>({...s, occupiedSeats:0}));
+        saveSpaces(arr);
+        return jsonRes({ok:true,message:'All seat occupancies reset to 0.'});
+      }
+      if(u === '/api/admin/add'){
+        const id = (p.get('id')||'').trim().toUpperCase();
+        const name = (p.get('name')||'').trim();
+        const location = (p.get('location')||'').trim();
+        const cap = parseInt(p.get('capacity')||'0',10);
+        const arr = getSpaces();
+        if(!id || !name || !location || cap<1 || arr.some(x=>x.id===id)) return jsonRes({ok:false,message:'Unique ID, Name, Location and Capacity required.'},400);
+        arr.push({id,name,category:p.get('type')||'LIBRARY',location,maxCapacity:cap,occupiedSeats:0,wifi:p.get('wifi')==='true',sockets:p.get('sockets')==='true',aircon:p.get('aircon')==='true'});
+        saveSpaces(arr);
+        return jsonRes({ok:true,message:'Added '+name+'!'});
+      }
+    }
+    return jsonRes({ok:false,message:'Unknown endpoint'},404);
+  };
+})();
+</script>
+<script>
+let allSpaces = [], activeSpaceId = '', selectedSpaceId = '', gachaSpace = null, hoveredSpace = null;
+let checkedInId = localStorage.getItem('um_checked_in_id') || '';
+let checkedInStart = parseInt(localStorage.getItem('um_checked_in_ts') || '0', 10);
+let myLoc = { x: 49, y: 46, label: 'Central Library' };
+let viewMode = 'iso', viewAngle = 0, mapZoom = 1.15, panX = 0, panY = 0;
+let dragging = false, dragMoved = false, lastMouse = {x:0, y:0}, animTick = 0;
+
+const UM_COORDS = {
+  'Central Library': {x:49, y:46}, 'Mercu Alam Bina': {x:33, y:46},
+  'Perdanasiswa': {x:39, y:62}, 'Lingkungan Budi': {x:55, y:56},
+  'FSKTM': {x:24, y:18}, 'KK12': {x:13, y:34},
+  'Faculty of Law': {x:75, y:35}, 'Faculty of Arts & Social Sciences': {x:61, y:48},
+  'Faculty of Engineering': {x:48, y:77}, 'Faculty of Medicine': {x:69, y:86}
+};
+function getSpaceCoord(s){
+  const base = UM_COORDS[s.location] || {x:49, y:46};
+  let h = 0; for(let i=0;i<s.id.length;i++) h += s.id.charCodeAt(i);
+  const ang = (h % 8) * (Math.PI / 4);
+  return { x: base.x + Math.cos(ang)*3.6, y: base.y + Math.sin(ang)*3.6 };
+}
+function calcMeters(s){ const c=getSpaceCoord(s); return Math.round(Math.hypot(c.x-myLoc.x, c.y-myLoc.y)*22); }
+
+/* Page Navigation */
+function openLandingAI(){ document.getElementById('landChatBox').classList.add('open'); document.getElementById('landAiGoal').focus(); }
+function enterMapPage(){
+  if(checkedInId){ showCheckedInPage(); return; }
+  document.getElementById('pageLanding').classList.add('hidden');
+  document.getElementById('pageMap').classList.remove('hidden');
+  document.getElementById('floatChat').classList.remove('hidden');
+  drawMap();
+}
+function backToLanding(){
+  document.getElementById('pageMap').classList.add('hidden');
+  document.getElementById('floatChat').classList.add('hidden');
+  document.getElementById('pageLanding').classList.remove('hidden');
+}
+function showCheckedInPage(){
+  const sp = allSpaces.find(x=>x.id===checkedInId);
+  if(!sp){ checkedInId=''; localStorage.removeItem('um_checked_in_id'); return; }
+  document.getElementById('pageLanding').classList.add('hidden');
+  document.getElementById('pageMap').classList.add('hidden');
+  document.getElementById('pageCheckedIn').classList.add('open');
+  document.getElementById('floatChat').classList.remove('hidden');
+  document.getElementById('ciName').textContent = '[' + sp.id + '] ' + sp.name;
+  document.getElementById('ciLoc').textContent = sp.location;
+  document.getElementById('ciDetails').innerHTML = '<b>Available Seats:</b> ' + sp.availableSeats + ' / ' + sp.maxCapacity
+    + '<br><b>Facilities:</b> WiFi: ' + (sp.wifi?'Yes':'No') + ' · Sockets: ' + (sp.sockets?'Yes':'No') + ' · Aircon: ' + (sp.aircon?'Yes':'No')
+    + '<br><b>Status:</b> Map navigation is locked while you are studying here.';
+}
+
+/* View Mode & Rotation */
+function setViewMode(mode, btn){
+  viewMode = mode;
+  document.getElementById('tabIso').classList.toggle('active', mode==='iso');
+  document.getElementById('tabTop').classList.toggle('active', mode==='top');
+  drawMap();
+}
+function rotateView(){ viewAngle = (viewAngle + 1) % 4; drawMap(); }
+
+function iso(nx, ny, nz){
+  const w = window.innerWidth, h = window.innerHeight;
+  let x = (nx - 50)/50, y = (ny - 50)/50;
+  if(viewAngle===1){ const t=x; x=-y; y=t; } else if(viewAngle===2){ x=-x; y=-y; } else if(viewAngle===3){ const t=x; x=y; y=-t; }
+  const scale = Math.min(w, h) * 0.56 * mapZoom;
+  if(viewMode === 'top'){
+    return { x: w*0.52 + panX + x * scale * 0.85, y: h*0.50 + panY + y * scale * 0.85 };
+  }
+  return { x: w*0.52 + panX + (x - y)*scale, y: h*0.50 + panY + (x + y)*scale*0.48 - (nz||0)*mapZoom };
+}
+function poly(ctx, pts, fill, stroke, lw){
+  ctx.beginPath(); pts.forEach((p,i)=> i===0 ? ctx.moveTo(p.x,p.y) : ctx.lineTo(p.x,p.y)); ctx.closePath();
+  if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=lw||0.8; ctx.stroke(); }
+}
+function drawAppleBlock(ctx, nx, ny, w, d, h, kind){
+  const top = kind===2 ? '#FBF3E8' : (kind===1 ? '#FFFFFF' : '#F4F2EC');
+  const left = kind===2 ? '#DFCBB2' : (kind===1 ? '#E0DDD3' : '#E7E4DC');
+  const right = kind===2 ? '#CEB69A' : (kind===1 ? '#CFCBC0' : '#DBD8CE');
+  const edge = kind===1 ? '#BEB9AD' : '#CFCAC0';
+  if(viewMode === 'top'){
+    poly(ctx,[iso(nx-w/2,ny-d/2,0),iso(nx+w/2,ny-d/2,0),iso(nx+w/2,ny+d/2,0),iso(nx-w/2,ny+d/2,0)],top,edge,0.9);
+    if(w>=6) poly(ctx,[iso(nx-w/2+1,ny-d/2+1,0),iso(nx+w/2-1,ny-d/2+1,0),iso(nx+w/2-1,ny+d/2-1,0),iso(nx-w/2+1,ny+d/2-1,0)],'rgba(0,0,0,0.04)');
+    return;
+  }
+  const s0=iso(nx-w/2+0.9,ny-d/2+0.9,0), s1=iso(nx+w/2+0.9,ny-d/2+0.9,0), s2=iso(nx+w/2+0.9,ny+d/2+0.9,0), s3=iso(nx-w/2+0.9,ny+d/2+0.9,0);
+  poly(ctx,[s0,s1,s2,s3],'rgba(0,0,0,0.065)');
+  const p0=iso(nx-w/2,ny-d/2,0), p1=iso(nx+w/2,ny-d/2,0), p2=iso(nx+w/2,ny+d/2,0), p3=iso(nx-w/2,ny+d/2,0);
+  const t0=iso(nx-w/2,ny-d/2,h), t1=iso(nx+w/2,ny-d/2,h), t2=iso(nx+w/2,ny+d/2,h), t3=iso(nx-w/2,ny+d/2,h);
+  poly(ctx,[p3,p2,t2,t3],left,edge,0.75);
+  poly(ctx,[p2,p1,t1,t2],right,edge,0.75);
+  // Glass window bands on landmark buildings
+  if(h>=14){
+    [0.35, 0.65].forEach(r=>{
+      poly(ctx,[iso(nx-w/2,ny+d/2,h*r),iso(nx+w/2,ny+d/2,h*r),iso(nx+w/2,ny+d/2,h*(r+0.13)),iso(nx-w/2,ny+d/2,h*(r+0.13))],'rgba(120,165,195,0.32)');
+      poly(ctx,[iso(nx+w/2,ny-d/2,h*r),iso(nx+w/2,ny+d/2,h*r),iso(nx+w/2,ny+d/2,h*(r+0.13)),iso(nx+w/2,ny-d/2,h*(r+0.13))],'rgba(100,145,175,0.24)');
+    });
+  }
+  poly(ctx,[t0,t1,t2,t3],top,edge,0.85);
+  // Architectural rooftop parapet / skylight
+  if(w>=6){
+    poly(ctx,[iso(nx-w/2+1,ny-d/2+1,h),iso(nx+w/2-1,ny-d/2+1,h),iso(nx+w/2-1,ny+d/2-1,h),iso(nx-w/2+1,ny+d/2-1,h)], kind===1 ? '#EBF1F6' : 'rgba(0,0,0,0.035)');
+  }
+  if(h>=20){
+    poly(ctx,[iso(nx-w/4,ny-d/4,h+2.4),iso(nx+w/4,ny-d/4,h+2.4),iso(nx+w/4,ny+d/4,h+2.4),iso(nx-w/4,ny+d/4,h+2.4)],'#D9E8F5','#B5CDE0',0.8);
+  }
+}
+function drawTree(ctx, nx, ny, sz){
+  const b = iso(nx, ny, 0);
+  ctx.beginPath(); ctx.ellipse(b.x+2*mapZoom, b.y+1.5*mapZoom, sz*0.58*mapZoom, (viewMode==='top'?sz*0.52:sz*0.28)*mapZoom, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.09)'; ctx.fill();
+  const top = viewMode==='top' ? b : iso(nx, ny, sz*0.85);
+  if(viewMode!=='top'){ ctx.strokeStyle='#8C7158'; ctx.lineWidth=Math.max(1.5,2*mapZoom); ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(top.x,top.y); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(top.x, top.y, sz*0.55*mapZoom, 0, Math.PI*2); ctx.fillStyle='#68A873'; ctx.fill();
+  ctx.beginPath(); ctx.arc(top.x-1.5*mapZoom, top.y-1.5*mapZoom, sz*0.33*mapZoom, 0, Math.PI*2); ctx.fillStyle='#89C48E'; ctx.fill();
+}
+function drawBench(ctx, nx, ny){
+  const p = iso(nx, ny, 1.5);
+  ctx.fillStyle='#9C7A5B'; ctx.fillRect(p.x-4*mapZoom, p.y-1.5*mapZoom, 8*mapZoom, 2.8*mapZoom);
+}
+function drawCompass(ctx, w){
+  const cx = w - 40, cy = 225, r = 22;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.84)'; ctx.fill();
+  ctx.strokeStyle='rgba(60,60,67,0.16)'; ctx.lineWidth=1.2; ctx.stroke();
+  const ang = -Math.PI/4 - viewAngle * (Math.PI/2);
+  ctx.translate(cx, cy); ctx.rotate(ang);
+  // Red North Needle
+  ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(4.5, 0); ctx.lineTo(-4.5, 0); ctx.closePath();
+  ctx.fillStyle='#FF3B30'; ctx.fill();
+  // Grey South Needle
+  ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(4.5, 0); ctx.lineTo(-4.5, 0); ctx.closePath();
+  ctx.fillStyle='#AEAEB2'; ctx.fill();
+  ctx.fillStyle='#1C1C1E'; ctx.font='800 9px -apple-system,sans-serif'; ctx.textAlign='center';
+  ctx.fillText('N', 0, -15);
+  ctx.restore();
+}
+function drawRoadLabel(ctx, x1, y1, x2, y2, text){
+  const p1=iso(x1,y1,0), p2=iso(x2,y2,0);
+  const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2;
+  let ang = Math.atan2(p2.y-p1.y, p2.x-p1.x);
+  if(ang > Math.PI/2 || ang < -Math.PI/2) ang += Math.PI;
+  ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
+  ctx.font = '700 ' + Math.round(9.5*Math.min(1.15,mapZoom)) + 'px -apple-system,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3; ctx.strokeText(text, 0, 0);
+  ctx.fillStyle = '#6E6D68'; ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+function drawAppleLabel(ctx, nx, ny, nz, text, iconCol, iconTxt){
+  const p = iso(nx, ny, nz);
+  ctx.beginPath(); ctx.arc(p.x, p.y, 10*mapZoom, 0, Math.PI*2); ctx.fillStyle=iconCol; ctx.fill();
+  ctx.lineWidth=2; ctx.strokeStyle='#fff'; ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.font='700 '+Math.round(9*mapZoom)+'px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(iconTxt, p.x, p.y+0.5);
+  ctx.font = '600 ' + Math.round(11*Math.min(1.2,mapZoom)) + 'px -apple-system,sans-serif';
+  ctx.strokeStyle='rgba(255,255,255,0.95)'; ctx.lineWidth=3.5; ctx.strokeText(text, p.x, p.y + 18*mapZoom);
+  ctx.fillStyle=iconCol; ctx.fillText(text, p.x, p.y + 18*mapZoom);
+  ctx.textBaseline='alphabetic';
+}
+
+function drawMap(){
+  const canvas = document.getElementById('umMap');
+  const dpr = window.devicePixelRatio || 1;
+  const w = window.innerWidth, h = window.innerHeight;
+  if(canvas.width !== Math.floor(w*dpr) || canvas.height !== Math.floor(h*dpr)){
+    canvas.width = Math.floor(w*dpr); canvas.height = Math.floor(h*dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle = '#F2F1EC'; ctx.fillRect(0,0,w,h);
+
+  const parks = [[5,5,31,26],[64,54,82,73],[72,56,90,74],[35,38,63,64],[-15,40,4,70],[94,10,115,45]];
+  parks.forEach(pk=> poly(ctx,[iso(pk[0],pk[1],0),iso(pk[2],pk[1],0),iso(pk[2],pk[3],0),iso(pk[0],pk[3],0)],'#D6EAD1'));
+
+  const lk = iso(68,63,0);
+  ctx.beginPath(); ctx.ellipse(lk.x, lk.y, 45*mapZoom, (viewMode==='top'?36:22)*mapZoom, -0.2, 0, Math.PI*2);
+  ctx.fillStyle='#A9D6F5'; ctx.fill(); ctx.strokeStyle='#8FC4EA'; ctx.lineWidth=1.5; ctx.stroke();
+
+  const fld = iso(81,66,0);
+  ctx.beginPath(); ctx.ellipse(fld.x, fld.y, 26*mapZoom, (viewMode==='top'?22:14)*mapZoom, -0.35, 0, Math.PI*2);
+  ctx.fillStyle='#E8B8A8'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(fld.x, fld.y, 19*mapZoom, (viewMode==='top'?16:10)*mapZoom, -0.35, 0, Math.PI*2);
+  ctx.fillStyle='#B9DFB4'; ctx.fill();
+
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  [[[-20,10],[120,10]], [[-20,96],[120,96]], [[96,-20],[96,120]]].forEach(r=>{
+    ctx.strokeStyle='#C7D0DB'; ctx.lineWidth=16*mapZoom; ctx.beginPath();
+    r.forEach((pt,i)=>{ const p=iso(pt[0],pt[1],0); if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+    ctx.stroke(); ctx.strokeStyle='#D9E0E8'; ctx.lineWidth=12*mapZoom; ctx.stroke();
+  });
+  [
+    [[13,34],[24,18],[49,33],[75,35],[61,55],[48,77],[69,86]],
+    [[33,46],[49,46],[61,48]], [[24,18],[33,46],[39,62],[48,77]],
+    [[49,33],[49,10]], [[69,86],[86,92]], [[13,34],[-10,48]], [[75,35],[96,35]]
+  ].forEach(r=>{
+    ctx.strokeStyle='#DAD8D0'; ctx.lineWidth=12*mapZoom; ctx.beginPath();
+    r.forEach((pt,i)=>{ const p=iso(pt[0],pt[1],0); if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+    ctx.stroke(); ctx.strokeStyle='#FFFFFF'; ctx.lineWidth=9*mapZoom; ctx.stroke();
+  });
+
+  drawRoadLabel(ctx, 24, 18, 49, 33, 'LINGKARAN BUDI');
+  drawRoadLabel(ctx, 49, 33, 75, 35, 'JALAN ILMU');
+  drawRoadLabel(ctx, 39, 62, 48, 77, 'JALAN UNIVERSITI');
+  drawRoadLabel(ctx, 20, 96, 70, 96, 'FEDERAL HWY');
+
+  // Tasik Varsiti subtle water ripple + wooden pier
+  const rip = (7 + (animTick % 22)) * mapZoom;
+  ctx.beginPath(); ctx.ellipse(lk.x, lk.y, rip, rip*0.48, 0, 0, Math.PI*2);
+  ctx.strokeStyle='rgba(255,255,255,0.55)'; ctx.lineWidth=1.3; ctx.stroke();
+  poly(ctx,[iso(62,62,0.8),iso(66,62,0.8),iso(66,65,0.8),iso(62,65,0.8)],'#C59B6D','#9C744A',0.9);
+
+  // Benches along Plaza & Lake
+  [[44,53],[57,59],[63,58],[37,51],[53,42]].forEach(b=> drawBench(ctx, b[0], b[1]));
+
+  // Depth-sorted Buildings & Trees
+  const items = [
+    [-12,18,8,6,9,0],[-10,32,7,6,11,0],[-8,78,9,6,10,0],[12,-8,8,5,10,0],[34,-7,9,5,12,0],
+    [58,-8,10,5,11,0],[80,-6,8,5,10,0],[105,22,8,7,13,0],[104,52,8,7,11,0],[104,76,9,6,12,0],
+    [15,105,9,6,10,0],[44,104,10,6,12,0],[76,105,9,6,11,0],
+    [24,18,8,7,18,1],[38,15,8,5,10,0],[58,17,7,5,11,0],[13,34,7,6,15,2],[14,52,7,6,12,2],
+    [41,28,7,5,11,0],[61,33,9,7,21,1],[75,35,8,6,16,1],[84,22,7,5,11,0],
+    [33,46,7,6,15,1],[49,46,10,8,26,1],[61,48,7,6,15,1],[24,61,6,5,10,0],
+    [39,62,8,6,16,1],[53,60,7,5,13,0],[83,53,7,5,12,0],[34,77,7,5,11,0],
+    [48,77,9,7,18,1],[69,86,10,7,21,1],[85,82,7,6,14,0]
+  ].map(b=>({t:'b',x:b[0],y:b[1],w:b[2],d:b[3],h:b[4],k:b[5]}));
+  [[9,14,8],[15,16,9],[19,10,8],[27,10,7],[11,22,8],[8,27,7],[9,42,7],[19,42,8],[28,36,7],
+   [32,25,8],[49,24,7],[68,24,8],[78,26,7],[88,38,8],[88,46,7],[20,72,8],[27,85,7],[42,88,8],
+   [58,76,7],[75,74,8],[65,54,6],[74,56,7],[60,67,7],[46,101,8],[-4,8,8],[-8,38,8],[98,46,8]]
+  .forEach(tr=> items.push({t:'tr',x:tr[0],y:tr[1],sz:tr[2]}));
+  items.sort((a,b)=> (iso(a.x,a.y,0).y) - (iso(b.x,b.y,0).y));
+  items.forEach(it=> it.t==='b' ? drawAppleBlock(ctx,it.x,it.y,it.w,it.d,it.h,it.k) : drawTree(ctx,it.x,it.y,it.sz));
+
+  // Animated UM Shuttle Bus on Lingkaran Budi
+  const bt = (animTick % 120) / 120;
+  const bp = iso(24 + bt*25, 18 + bt*15, 2.5);
+  ctx.fillStyle='#EAB308'; ctx.fillRect(bp.x-6*mapZoom, bp.y-3*mapZoom, 12*mapZoom, 5*mapZoom);
+  ctx.fillStyle='#FEF08A'; ctx.fillRect(bp.x-5*mapZoom, bp.y-5*mapZoom, 10*mapZoom, 2.5*mapZoom);
+
+  drawAppleLabel(ctx, 18, 13, 6, 'Rimba Ilmu Park', '#2E9E4B', 'T');
+  drawAppleLabel(ctx, 49, 46, 26, 'UM Central Library', '#007AFF', 'L');
+  drawAppleLabel(ctx, 61, 33, 21, 'DTC Hall', '#AF52DE', 'D');
+  drawAppleLabel(ctx, 24, 18, 18, 'FSKTM', '#007AFF', 'F');
+  drawAppleLabel(ctx, 13, 34, 15, 'KK12', '#FF9500', 'K');
+  drawAppleLabel(ctx, 39, 62, 16, 'Perdanasiswa', '#FF9500', 'P');
+  drawAppleLabel(ctx, 75, 35, 16, 'Faculty of Law', '#007AFF', 'L');
+  drawAppleLabel(ctx, 48, 77, 18, 'Engineering', '#007AFF', 'E');
+  drawAppleLabel(ctx, 69, 86, 21, 'Medicine', '#FF3B30', 'M');
+
+  const sel = allSpaces.find(s=>s.id===selectedSpaceId);
+  if(sel){
+    const sc = getSpaceCoord(sel);
+    const pMe = iso(myLoc.x, myLoc.y, 4), pDst = iso(sc.x, sc.y, 12);
+    ctx.strokeStyle='rgba(0,122,255,0.28)'; ctx.lineWidth=11*mapZoom; ctx.beginPath(); ctx.moveTo(pMe.x,pMe.y); ctx.lineTo(pDst.x,pDst.y); ctx.stroke();
+    ctx.strokeStyle='#007AFF'; ctx.lineWidth=5.5*mapZoom; ctx.stroke();
+  }
+
+  allSpaces.forEach(s=>{
+    const c=getSpaceCoord(s), p=iso(c.x, c.y, 12);
+    const col = s.occupancyPct>=90 ? '#FF3B30' : (s.occupancyPct>=70 ? '#FF9500' : '#34C759');
+    const isSel = s.id===selectedSpaceId || (hoveredSpace && hoveredSpace.id===s.id);
+    if(isSel){ ctx.beginPath(); ctx.arc(p.x,p.y,13*mapZoom,0,Math.PI*2); ctx.fillStyle='rgba(0,122,255,0.24)'; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(p.x,p.y,(isSel?7.5:5.5)*mapZoom,0,Math.PI*2); ctx.fillStyle=col; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle='#fff'; ctx.stroke();
+  });
+
+  const me = iso(myLoc.x, myLoc.y, 16);
+  ctx.beginPath(); ctx.arc(me.x,me.y,14*mapZoom,0,Math.PI*2); ctx.fillStyle='rgba(0,122,255,0.22)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(me.x,me.y,8*mapZoom,0,Math.PI*2); ctx.fillStyle='#007AFF'; ctx.fill();
+  ctx.lineWidth=2.5; ctx.strokeStyle='#fff'; ctx.stroke();
+  drawCompass(ctx, w);
+}
+
+const mapEl = document.getElementById('umMap');
+mapEl.addEventListener('mousedown', (e)=>{ dragging=true; dragMoved=false; lastMouse={x:e.clientX,y:e.clientY}; });
+window.addEventListener('mousemove', (e)=>{
+  if(dragging){ const dx=e.clientX-lastMouse.x, dy=e.clientY-lastMouse.y; if(Math.hypot(dx,dy)>3) dragMoved=true; panX+=dx; panY+=dy; lastMouse={x:e.clientX,y:e.clientY}; drawMap(); return; }
+  if(e.target===mapEl){
+    let found=null; allSpaces.forEach(s=>{ const p=iso(getSpaceCoord(s).x,getSpaceCoord(s).y,12); if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<13*mapZoom) found=s; });
+    if(found!==hoveredSpace){ hoveredSpace=found; mapEl.style.cursor=found?'pointer':'grab'; drawMap(); }
+  }
+});
+window.addEventListener('mouseup', (e)=>{
+  if(dragging && !dragMoved && e.target===mapEl){
+    let hit=null; allSpaces.forEach(s=>{ const p=iso(getSpaceCoord(s).x,getSpaceCoord(s).y,12); if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<13*mapZoom) hit=s; });
+    if(hit){ selectSpace(hit.id); }
+    else {
+      const w=window.innerWidth, h=window.innerHeight, scale=Math.min(w,h)*0.56*mapZoom;
+      let x, y;
+      if(viewMode==='top'){ x=(e.clientX-(w*0.52+panX))/(scale*0.85); y=(e.clientY-(h*0.50+panY))/(scale*0.85); }
+      else { const rx=(e.clientX-(w*0.52+panX))/scale, ry=(e.clientY-(h*0.50+panY))/(scale*0.48); x=(rx+ry)/2; y=(ry-rx)/2; }
+      if(viewAngle===1){ const t=x; x=y; y=-t; } else if(viewAngle===2){ x=-x; y=-y; } else if(viewAngle===3){ const t=x; x=-y; y=t; }
+      const nx=Math.max(4,Math.min(92,x*50+50)), ny=Math.max(4,Math.min(92,y*50+50));
+      myLoc={x:nx,y:ny,label:'Map Pin ('+Math.round(nx)+','+Math.round(ny)+')'};
+      document.getElementById('myLocLabel').textContent='📍 '+myLoc.label;
+      document.querySelectorAll('.preset-row .pill-btn').forEach(b=>b.classList.remove('active'));
+      drawMap(); renderSpaces();
+    }
+  }
+  dragging=false;
+});
+mapEl.addEventListener('wheel',(e)=>{ e.preventDefault(); zoomMap(e.deltaY<0?1.08:0.92); },{passive:false});
+function zoomMap(f){ mapZoom=Math.max(0.68,Math.min(2.3,mapZoom*f)); drawMap(); }
+function resetView(){ panX=0; panY=0; mapZoom=1.15; viewAngle=0; drawMap(); }
+function setMyLoc(x,y,label,btn){ myLoc={x,y,label}; document.getElementById('myLocLabel').textContent='📍 '+label; document.querySelectorAll('.preset-row .pill-btn').forEach(b=>b.classList.remove('active')); if(btn) btn.classList.add('active'); drawMap(); renderSpaces(); }
+function toggleChat(){ const el=document.getElementById('floatChat'); el.classList.toggle('minimized'); document.getElementById('chatToggleTxt').textContent=el.classList.contains('minimized')?'Open':'Minimize'; }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',2800); }
+function closeModal(id){ document.getElementById(id).style.display='none'; }
+function openAdmin(){ document.getElementById('admModal').style.display='flex'; }
+
+function selectSpace(id){
+  selectedSpaceId = id;
+  const sp = allSpaces.find(s=>s.id===id);
+  if(sp){
+    const d = calcMeters(sp);
+    document.getElementById('popTitle').textContent = '[' + sp.id + '] ' + sp.name;
+    document.getElementById('popMeta').textContent = sp.location + ' · WiFi:' + (sp.wifi?'Y':'N') + ' · Sockets:' + (sp.sockets?'Y':'N') + ' · AC:' + (sp.aircon?'Y':'N');
+    document.getElementById('popDist').textContent = d + 'm';
+    document.getElementById('popSeats').textContent = sp.availableSeats + '/' + sp.maxCapacity;
+    document.getElementById('popRating').textContent = sp.avgRating > 0 ? (sp.avgRating + '/5') : 'New';
+    document.getElementById('spotPopover').classList.add('open');
+  }
+  drawMap(); renderSpaces();
+}
+function closePopover(){ document.getElementById('spotPopover').classList.remove('open'); selectedSpaceId=''; drawMap(); renderSpaces(); }
+function openSelectedReviews(){ const s=allSpaces.find(x=>x.id===selectedSpaceId); if(s) openReviews(s.id, s.name); }
+function openCheckedInReviews(){ const s=allSpaces.find(x=>x.id===checkedInId); if(s) openReviews(s.id, s.name); }
+async function checkInSelected(){ if(selectedSpaceId) await checkSeat(selectedSpaceId, true); }
+async function checkOutLocked(){ if(checkedInId) await checkSeat(checkedInId, false); }
+
+async function loadSpaces(){
+  const res=await fetch('/api/spaces'); allSpaces=await res.json();
+  let cap=0, free=0; allSpaces.forEach(s=>{ cap+=s.maxCapacity; free+=s.availableSeats; });
+  document.getElementById('kpiSpaces').textContent=allSpaces.length + ' spots';
+  document.getElementById('kpiFree').textContent=free+'/'+cap;
+  if(checkedInId){ showCheckedInPage(); }
+  else { drawMap(); renderSpaces(); if(selectedSpaceId) selectSpace(selectedSpaceId); }
+}
+function renderSpaces(){
+  const q=document.getElementById('searchBox').value.toLowerCase(), tp=document.getElementById('typeFilter').value;
+  const w=document.getElementById('fWifi').checked, sk=document.getElementById('fSockets').checked, ac=document.getElementById('fAircon').checked, av=document.getElementById('fAvail').checked;
+  const list=document.getElementById('spacesList'); list.innerHTML='';
+  const filtered=allSpaces.filter(s=>{
+    if(q && !s.name.toLowerCase().includes(q) && !s.location.toLowerCase().includes(q) && !s.id.toLowerCase().includes(q)) return false;
+    if(tp!=='ALL' && s.category!==tp) return false;
+    if(w && !s.wifi) return false; if(sk && !s.sockets) return false; if(ac && !s.aircon) return false; if(av && s.availableSeats<=0) return false;
+    return true;
+  }).map(s=>({...s, distM:calcMeters(s)})).sort((a,b)=>a.distM-b.distM);
+  if(filtered.length===0){ list.innerHTML='<div class="space-item">No matching spots.</div>'; return; }
+  filtered.forEach(s=>{
+    const cls=s.occupancyPct>=90?'full':(s.occupancyPct>=70?'warn':'');
+    const item=document.createElement('div'); item.className='space-item'+(s.id===selectedSpaceId?' highlight':'');
+    item.onclick=()=> selectSpace(s.id);
+    item.innerHTML=`<div class="item-top"><span class="item-title">[${s.id}] ${s.name}</span><span class="dist-tag">${s.distM}m</span></div>`
+      + `<div class="item-meta">${s.location} · WiFi:${s.wifi?'Y':'N'} · Sockets:${s.sockets?'Y':'N'} · AC:${s.aircon?'Y':'N'}</div>`
+      + `<div class="seat-bar"><div class="bar-bg"><div class="bar-fill ${cls}" style="width:${Math.min(100,s.occupancyPct)}%"></div></div><span><b>${s.availableSeats}</b>/${s.maxCapacity}</span></div>`;
+    list.appendChild(item);
+  });
+}
+async function checkSeat(id,isIn){
+  const res=await fetch((isIn?'/api/checkin':'/api/checkout')+'?id='+encodeURIComponent(id),{method:'POST'});
+  const d=await res.json(); toast(d.message);
+  if(d.ok){
+    if(isIn){
+      checkedInId = id; checkedInStart = Date.now();
+      localStorage.setItem('um_checked_in_id', id);
+      localStorage.setItem('um_checked_in_ts', String(checkedInStart));
+      document.getElementById('spotPopover').classList.remove('open');
+      await loadSpaces();
+    } else {
+      checkedInId = ''; localStorage.removeItem('um_checked_in_id'); localStorage.removeItem('um_checked_in_ts');
+      document.getElementById('pageCheckedIn').classList.remove('open');
+      document.getElementById('pageMap').classList.remove('hidden');
+      await loadSpaces();
+    }
+  }
+}
+function openGacha(){ document.getElementById('gachaModal').style.display='flex'; spinGacha(); }
+function spinGacha(){
+  const pool=allSpaces.filter(s=>s.availableSeats>0), box=document.getElementById('gachaResult');
+  if(pool.length===0){ box.textContent='All spots are full!'; return; }
+  let ticks=0; const timer=setInterval(()=>{
+    const pick=pool[Math.floor(Math.random()*pool.length)];
+    box.innerHTML=`<div style="font-weight:700;font-size:1.1rem;">[${pick.id}] ${pick.name}</div>`;
+    if(++ticks>=10){ clearInterval(timer); gachaSpace=pick; selectSpace(pick.id); box.innerHTML=`<div style="font-size:0.78rem;color:#007AFF;font-weight:700;">&#10024; TODAY'S SPOT</div><div style="font-size:1.15rem;font-weight:700;margin:6px 0;">[${pick.id}] ${pick.name}</div><div style="font-size:0.85rem;color:var(--muted);">${pick.location} · ${calcMeters(pick)}m · ${pick.availableSeats} free</div>`; }
+  },70);
+}
+async function gachaCheckIn(){ if(!gachaSpace) return; closeModal('gachaModal'); await checkSeat(gachaSpace.id,true); }
+async function openHistory(){ document.getElementById('histModal').style.display='flex'; const res=await fetch('/api/history'); const rows=await res.json(); const box=document.getElementById('histList'); box.innerHTML=rows.length?rows.map(r=>`<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><div><b>[${r.spaceId}] ${r.name}</b><div style="font-size:0.8rem;color:var(--muted);">${r.location} · ${r.time}</div></div><span class="dist-tag">${r.action}</span></div>`).join(''):'<p style="color:var(--muted);">No check-ins yet.</p>'; }
+async function openReviews(id,name){ activeSpaceId=id; document.getElementById('revTitle').textContent='Reviews: '+name; document.getElementById('revModal').style.display='flex'; const res=await fetch('/api/reviews?spaceId='+encodeURIComponent(id)); const list=await res.json(); document.getElementById('revList').innerHTML=list.length?list.map(r=>`<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${r.rating}/5</b> by ${r.matricNo}<div style="color:var(--muted);font-size:0.85rem;">${r.comment}</div></div>`).join(''):'<p style="color:var(--muted);">No reviews yet.</p>'; }
+async function submitReview(){ const b=new URLSearchParams({spaceId:activeSpaceId,matricNo:document.getElementById('revMatric').value,rating:document.getElementById('revRating').value,comment:document.getElementById('revComment').value}); const res=await fetch('/api/reviews',{method:'POST',body:b.toString()}); const d=await res.json(); toast(d.message); if(d.ok){ document.getElementById('revComment').value=''; openReviews(activeSpaceId,activeSpaceId); loadSpaces(); } }
+function appendToBox(boxId,role,text){ const box=document.getElementById(boxId); const div=document.createElement('div'); div.className='msg '+role; div.textContent=text; box.appendChild(div); box.scrollTop=box.scrollHeight; return div; }
+function quickAsk(t){ document.getElementById('aiGoal').value=t; sendChat(); }
+function landQuickAsk(t){ document.getElementById('landAiGoal').value=t; sendLandChat(); }
+async function sendLandChat(){ const inp=document.getElementById('landAiGoal'); const g=inp.value.trim(); if(!g) return; appendToBox('landChatMsgs','user',g); inp.value=''; const th=appendToBox('landChatMsgs','ai','Thinking...'); const b=new URLSearchParams({goal:g,wifi:'true',sockets:'true',aircon:'false'}); const res=await fetch('/api/recommend',{method:'POST',body:b.toString()}); const d=await res.json(); th.textContent=d.recommendation; }
+async function sendChat(){ const inp=document.getElementById('aiGoal'); const g=inp.value.trim(); if(!g) return; appendToBox('chatMsgs','user',g); inp.value=''; const th=appendToBox('chatMsgs','ai','Finding best UM spots near '+myLoc.label+'...'); const b=new URLSearchParams({goal:g+' (Near '+myLoc.label+')',wifi:document.getElementById('aiWifi').checked,sockets:document.getElementById('aiSockets').checked,aircon:document.getElementById('aiAircon').checked}); const res=await fetch('/api/recommend',{method:'POST',body:b.toString()}); const d=await res.json(); th.textContent=d.recommendation; }
+async function adminAddSpace(){ const b=new URLSearchParams({adminPass:document.getElementById('admPass').value,type:document.getElementById('admType').value,id:document.getElementById('admId').value,name:document.getElementById('admName').value,location:document.getElementById('admLoc').value,capacity:document.getElementById('admCap').value,extra:document.getElementById('admExtra').value,wifi:document.getElementById('admWifi').checked,sockets:document.getElementById('admSockets').checked,aircon:document.getElementById('admAircon').checked}); const res=await fetch('/api/admin/add',{method:'POST',body:b.toString()}); const d=await res.json(); toast(d.message); if(d.ok) loadSpaces(); }
+async function adminResetAll(){ const b=new URLSearchParams({adminPass:document.getElementById('admPass').value}); const res=await fetch('/api/admin/reset',{method:'POST',body:b.toString()}); const d=await res.json(); toast(d.message); if(d.ok) loadSpaces(); }
+async function loadReport(){ const res=await fetch('/api/admin/report'); const p=document.getElementById('admReport'); p.style.display='block'; p.textContent=await res.text(); }
+
+setInterval(()=>{
+  animTick++;
+  if(!document.getElementById('pageMap').classList.contains('hidden')) drawMap();
+  if(checkedInId && checkedInStart){
+    const sec = Math.max(0, Math.floor((Date.now() - checkedInStart)/1000));
+    const hh = String(Math.floor(sec/3600)).padStart(2,'0');
+    const mm = String(Math.floor((sec%3600)/60)).padStart(2,'0');
+    const ss = String(sec%60).padStart(2,'0');
+    document.getElementById('ciTimer').textContent = hh + ':' + mm + ':' + ss;
+  }
+}, 1000);
+window.addEventListener('resize', drawMap);
+loadSpaces();
+</script>
+</body>
+</html>
